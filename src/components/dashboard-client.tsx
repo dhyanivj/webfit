@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Activity,
@@ -65,7 +66,14 @@ function formatClockTime(iso: string | null | undefined, tz: string): string {
 const emptySubscribe = () => () => {};
 
 export function DashboardClient({ initialData, initialStatus }: DashboardClientProps) {
+  const router = useRouter();
   const [range, setRange] = useState<"7d" | "30d">("7d");
+
+  // Re-fetch the page data every 5 minutes so numbers and the "Synced" badge stay current.
+  useEffect(() => {
+    const id = setInterval(() => router.refresh(), 5 * 60_000);
+    return () => clearInterval(id);
+  }, [router]);
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,

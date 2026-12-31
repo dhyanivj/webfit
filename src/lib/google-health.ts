@@ -418,7 +418,6 @@ const CANDIDATES = {
   bodyFat: ["body-fat"],
   distance: ["distance"],
   totalCal: ["total-calories"],
-  activeCal: ["active-calories"],
   activeMin: ["active-zone-minutes", "active-minutes"],
 };
 
@@ -455,7 +454,7 @@ export async function syncGoogleHealthData(days = 7): Promise<{
     // Look back one extra day for sleep that started the previous evening.
     const listWide = (t: string) => listPoints(token, t, shiftDateStr(startDate, -1), endDate);
 
-    const [steps, sleep, exercise, restingHr, hrv, spo2, resp, weight, bodyFat, distance, totalCal, activeCal, activeMin] =
+    const [steps, sleep, exercise, restingHr, hrv, spo2, resp, weight, bodyFat, distance, totalCal, activeMin] =
       await Promise.all([
         roll("steps"),
         listWide("sleep"),
@@ -468,7 +467,6 @@ export async function syncGoogleHealthData(days = 7): Promise<{
         firstWorking(listWide, CANDIDATES.bodyFat, warnings),
         firstWorking(roll, CANDIDATES.distance, warnings),
         firstWorking(roll, CANDIDATES.totalCal, warnings),
-        firstWorking(roll, CANDIDATES.activeCal, warnings),
         firstWorking(roll, CANDIDATES.activeMin, warnings),
       ]);
 
@@ -501,7 +499,6 @@ export async function syncGoogleHealthData(days = 7): Promise<{
       s.distanceMeters = Math.round(n > 1_000_000 ? n / 1000 : n);
     });
     applyRollup(totalCal.points, totalCal.type, ["kcalSum", "caloriesSum", "kilocaloriesSum"], (s, n) => (s.caloriesTotal = Math.round(n)));
-    applyRollup(activeCal.points, activeCal.type, ["kcalSum", "caloriesSum", "kilocaloriesSum"], (s, n) => (s.caloriesActive = Math.round(n)));
     applyRollup(activeMin.points, activeMin.type, ["minutesSum", "activeMinutesSum", "countSum"], (s, n) => (s.activeZoneMinutes = Math.round(n)));
 
     // Point metrics --------------------------------------------------------------

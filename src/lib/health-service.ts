@@ -7,6 +7,8 @@ import {
 } from "./db";
 import { PRESET_MAP, blockDisplayLabel } from "./presets";
 import { getDemoSnapshots } from "./demo-data";
+import { after } from "next/server";
+import { syncGoogleHealthData } from "./google-health";
 import { computeStatus, type LiveStatus } from "./status";
 import type { DailyHealthSnapshot, PublicHealthPayload } from "./types";
 import { getOwnerTimezone, getTodayDateString } from "./utils";
@@ -71,8 +73,33 @@ export async function getPublicHealthPayload(days = 30): Promise<PublicHealthPay
   };
 }
 
+declare global {
+  var __webfitLastAutoSync: number | undefined;
+}
+
+/**
+ * Self-healing sync: if the stored data is older than 10 minutes, refresh it in the
+ * background after the response is sent. Backs up the scheduled GitHub Action.
+ */
+function triggerBackgroundSync(lastSyncedAt: string | null, isDemo: boolean) {
+  if (isDemo || !isDatabaseConfigured()) return;
+  const age = lastSyncedAt ? Date.now() - Date.parse(lastSyncedAt) : Infinity;
+  if (age < 10 * 60_000) return;
+  const last = globalThis.__webfitLastAutoSync ?? 0;
+  if (Date.now() - last < 60_000) return; // at most one attempt per minute per instance
+  globalThis.__webfitLastAutoSync = Date.now();
+  after(async () => {
+    try {
+      await syncGoogleHealthData(2);
+    } catch {
+      // errors are recorded in sync_logs by the sync itself
+    }
+  });
+}
+
 export async function getLiveStatus(payload?: PublicHealthPayload): Promise<LiveStatus> {
   const data = payload ?? (await getPublicHealthPayload(3));
+  triggerBackgroundSync(data.lastSyncedAt, data.isDemo);
   let pulses: Awaited<ReturnType<typeof getRecentPulses>> = [];
   let active: Awaited<ReturnType<typeof getActiveStatusBlock>> = null;
   let nextBlock: Awaited<ReturnType<typeof getNextStatusBlock>> = null;
