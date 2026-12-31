@@ -89,8 +89,8 @@ function Scenery({ state }: { state: StatusState }) {
             key={i}
             className="absolute font-mono text-xl font-black text-indigo-100 drop-shadow-[0_0_6px_#818cf8]"
             style={{
-              left: "58%",
-              top: "40%",
+              left: "60%",
+              top: "30%",
               animation: `zzz 3.6s ${i * 1.2}s ease-out infinite`,
             }}
           >
@@ -104,13 +104,13 @@ function Scenery({ state }: { state: StatusState }) {
     return (
       <>
         <span
-          className="absolute top-3 right-3 h-12 w-12 rounded-full bg-[#ffd26b] shadow-[0_0_50px_#ffd26b]"
+          className="absolute bottom-14 left-1/2 h-14 w-14 -ml-7 rounded-full bg-[#ffd26b] shadow-[0_0_50px_#ffd26b]"
           style={{ animation: "sunrise 4s ease-out infinite alternate" }}
         />
-        {[["18%", "22%"], ["78%", "30%"], ["64%", "12%"]].map(([l, t], i) => (
+        {[["6%", "30%"], ["90%", "42%"], ["8%", "58%"], ["88%", "64%"]].map(([l, t], i) => (
           <span
             key={i}
-            className="absolute text-yellow-100"
+            className="absolute text-2xl text-yellow-100"
             style={{ left: l, top: t, animation: `twinkle 1.6s ${i * 0.4}s infinite` }}
           >
             ✦
@@ -143,10 +143,10 @@ function Scenery({ state }: { state: StatusState }) {
   if (state === "workout") {
     return (
       <>
-        {[["34%", "26%", "0s"], ["64%", "30%", "0.5s"], ["50%", "18%", "0.9s"]].map(([l, t, d], i) => (
+        {[["30%", "22%", "0s"], ["66%", "26%", "0.5s"], ["22%", "36%", "0.9s"], ["74%", "38%", "1.2s"]].map(([l, t, d], i) => (
           <span
             key={i}
-            className="absolute h-1.5 w-1 rounded-full bg-sky-300"
+            className="absolute h-2.5 w-1.5 rounded-full bg-sky-300"
             style={{ left: l, top: t, animation: `sweat 1.4s ${d} ease-in infinite` }}
           />
         ))}
@@ -213,7 +213,7 @@ export function StatusHero({ initial, timezone }: StatusHeroProps) {
         )}
       >
         <Scenery state={status.state} />
-        <div className="relative z-10 pb-3">
+        <div className="relative z-10 pt-4 pb-3">
           <PixelCharacter state={status.state} />
         </div>
       </div>

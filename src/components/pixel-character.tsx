@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { StatusState } from "@/lib/status";
-import { BASE_PALETTE, SPRITES } from "./pixel-sprites";
+import { BASE_PALETTE, GRID, SPRITES } from "./pixel-sprites";
 
 interface PixelCharacterProps {
   state: StatusState;
@@ -29,7 +29,7 @@ function rects(rows: string[], palette: Record<string, string>) {
   return out;
 }
 
-export function PixelCharacter({ state, size = 168 }: PixelCharacterProps) {
+export function PixelCharacter({ state, size = 176 }: PixelCharacterProps) {
   const sprite = SPRITES[state];
 
   const frames = useMemo(() => {
@@ -44,14 +44,15 @@ export function PixelCharacter({ state, size = 168 }: PixelCharacterProps) {
     return `px-frame-${ab} px-slow-${ab}`;
   };
 
-  // The sleeping scene only uses the bottom half of the grid, so crop to make the bed larger.
-  const cropped = state === "sleeping";
+  // The sleeping scene only uses the lower part of the grid, so crop the empty sky above it.
+  const cropTop = state === "sleeping" ? 10 : 0;
+  const viewH = GRID - cropTop;
 
   return (
     <svg
-      viewBox={cropped ? "0 8 16 8" : "0 0 16 16"}
+      viewBox={`0 ${cropTop} ${GRID} ${viewH}`}
       width={size}
-      height={cropped ? size / 2 : size}
+      height={(size * viewH) / GRID}
       shapeRendering="crispEdges"
       role="img"
       aria-label={`Pixel character: ${state}`}
@@ -61,7 +62,7 @@ export function PixelCharacter({ state, size = 168 }: PixelCharacterProps) {
       {frames.map((rs, i) => (
         <g key={i} className={cls(i)}>
           {rs.map((r, j) => (
-            <rect key={j} x={r.x} y={r.y} width={r.w} height={1.01} fill={r.fill} />
+            <rect key={j} x={r.x} y={r.y} width={r.w} height={1.02} fill={r.fill} />
           ))}
         </g>
       ))}
