@@ -23,6 +23,8 @@ export interface LiveStatus {
   updatedAt: string;
   /** True when the last Fitbit sync is older than ~90 minutes. */
   stale: boolean;
+  /** The next scheduled block, if any (shown as "Up next"). */
+  next: { label: string; startsAt: string } | null;
 }
 
 export interface StatusOverride {
@@ -71,14 +73,16 @@ interface ComputeInput {
   pulses: ActivityPulse[];
   override: StatusOverride | null;
   lastSyncedAt: string | null;
+  next?: { label: string; startsAt: string } | null;
 }
 
 export function computeStatus(input: ComputeInput): LiveStatus {
   const { now, timeZone, history, pulses, override, lastSyncedAt } = input;
+  const next = input.next ?? null;
   const nowMs = now.getTime();
   const lastSyncMs = lastSyncedAt ? Date.parse(lastSyncedAt) : null;
   const stale = lastSyncMs == null || nowMs - lastSyncMs > 90 * 60_000;
-  const common = { updatedAt: now.toISOString(), stale };
+  const common = { updatedAt: now.toISOString(), stale, next };
 
   // 1. Manual override always wins until it expires.
   if (override && Date.parse(override.expiresAt) > nowMs) {
@@ -86,7 +90,7 @@ export function computeStatus(input: ComputeInput): LiveStatus {
       ...common,
       state: override.state,
       label: override.label?.trim() || DEFAULT_LABELS[override.state],
-      detail: `Set manually until ${clock(override.expiresAt, timeZone)}`,
+      detail: `Until ${clock(override.expiresAt, timeZone)}`,
       since: override.setAt,
       source: "manual",
     };

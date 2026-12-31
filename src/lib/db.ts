@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import type { DailyHealthSnapshot, SyncLogEntry, WorkoutSummary } from "./types";
+import type { StatusBlock } from "./presets";
 import type { ActivityPulse, StatusOverride, StatusState } from "./status";
 
 declare global {
@@ -76,6 +77,16 @@ export async function ensureSchema(): Promise<void> {
           label TEXT,
           expires_at TIMESTAMPTZ NOT NULL,
           set_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS status_blocks (
+          id SERIAL PRIMARY KEY,
+          kind TEXT NOT NULL DEFAULT 'scheduled',
+          preset TEXT NOT NULL,
+          label TEXT,
+          start_at TIMESTAMPTZ NOT NULL,
+          end_at TIMESTAMPTZ NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
         CREATE TABLE IF NOT EXISTS activity_pulses (
@@ -436,4 +447,101 @@ export async function getRecentPulses(limit = 8): Promise<ActivityPulse[]> {
     [limit],
   );
   return res.rows.map((r) => ({ ts: r.ts.toISOString(), steps: r.steps }));
+}
+
+// ---------------------------------------------------------------------------
+// Status blocks: quick "now" taps and scheduled blocks for the coming week
+// ---------------------------------------------------------------------------
+
+interface BlockRow {
+  id: number;
+  kind: "now" | "scheduled";
+  preset: string;
+  label: string | null;
+  start_at: Date;
+  end_at: Date;
+}
+
+const mapBlock = (r: BlockRow): StatusBlock => ({
+  id: r.id,
+  kind: r.kind,
+  preset: r.preset,
+  label: r.label,
+  startAt: r.start_at.toISOString(),
+  endAt: r.end_at.toISOString(),
+});
+
+export async function addStatusBlocks(
+  kind: "now" | "scheduled",
+  preset: string,
+  label: string | null,
+  ranges: Array<{ start: Date; end: Date }>,
+): Promise<number> {
+  const pool = getPool();
+  if (!pool) throw new Error("DATABASE_URL is not configured");
+  await ensureSchema();
+  for (const r of ranges) {
+    await pool.query(
+      `INSERT INTO status_blocks (kind, preset, label, start_at, end_at) VALUES ($1, $2, $3, $4, $5)`,
+      [kind, preset, label, r.start.toISOString(), r.end.toISOString()],
+    );
+  }
+  // Housekeeping: drop blocks that ended more than 2 days ago.
+  await pool.query(`DELETE FROM status_blocks WHERE end_at < NOW() - INTERVAL '2 days'`);
+  return ranges.length;
+}
+
+/** Ends any quick "now" status immediately (back to scheduled / automatic). */
+export async function endNowBlocks(): Promise<void> {
+  const pool = getPool();
+  if (!pool) return;
+  await ensureSchema();
+  await pool.query(
+    `UPDATE status_blocks SET end_at = NOW() WHERE kind = 'now' AND start_at <= NOW() AND end_at > NOW()`,
+  );
+}
+
+export async function deleteStatusBlock(id: number): Promise<void> {
+  const pool = getPool();
+  if (!pool) return;
+  await ensureSchema();
+  await pool.query(`DELETE FROM status_blocks WHERE id = $1`, [id]);
+}
+
+export async function getStatusBlocks(fromIso: string, toIso: string): Promise<StatusBlock[]> {
+  const pool = getPool();
+  if (!pool) return [];
+  await ensureSchema();
+  const res = await pool.query<BlockRow>(
+    `SELECT id, kind, preset, label, start_at, end_at FROM status_blocks
+     WHERE end_at > $1 AND start_at < $2 ORDER BY start_at ASC, id ASC`,
+    [fromIso, toIso],
+  );
+  return res.rows.map(mapBlock);
+}
+
+/** The block that applies right now. Quick taps beat the schedule; newest wins. */
+export async function getActiveStatusBlock(): Promise<StatusBlock | null> {
+  const pool = getPool();
+  if (!pool) return null;
+  await ensureSchema();
+  const res = await pool.query<BlockRow>(
+    `SELECT id, kind, preset, label, start_at, end_at FROM status_blocks
+     WHERE start_at <= NOW() AND end_at > NOW()
+     ORDER BY (kind = 'now') DESC, created_at DESC, id DESC LIMIT 1`,
+  );
+  return res.rows[0] ? mapBlock(res.rows[0]) : null;
+}
+
+export async function getNextStatusBlock(withinHours = 48): Promise<StatusBlock | null> {
+  const pool = getPool();
+  if (!pool) return null;
+  await ensureSchema();
+  const res = await pool.query<BlockRow>(
+    `SELECT id, kind, preset, label, start_at, end_at FROM status_blocks
+     WHERE start_at > NOW() AND start_at < NOW() + ($1::int * INTERVAL '1 hour')
+     ORDER BY start_at ASC, id ASC LIMIT 1`,
+    [withinHours],
+  );
+  return res.rows[0] ? mapBlock(res.rows[0]) : null;
 }

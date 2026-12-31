@@ -1,30 +1,36 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { clearStatusOverride, setStatusOverride } from "@/lib/db";
-import { STATUS_STATES, type StatusState } from "@/lib/status";
+import { addStatusBlocks, endNowBlocks } from "@/lib/db";
+import { PRESET_MAP } from "@/lib/presets";
 
+/** One-tap status: applies right now for the chosen number of minutes. */
 export async function POST(request: Request) {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const body = (await request.json().catch(() => ({}))) as {
-    state?: string;
+    preset?: string;
     label?: string;
     minutes?: number;
   };
-  if (!body.state || !STATUS_STATES.includes(body.state as StatusState)) {
-    return NextResponse.json({ error: "Invalid state" }, { status: 400 });
+  if (!body.preset || !PRESET_MAP[body.preset]) {
+    return NextResponse.json({ error: "Unknown status" }, { status: 400 });
   }
   const minutes = Math.min(Math.max(Math.round(Number(body.minutes) || 120), 5), 24 * 60);
   const label = body.label?.trim().slice(0, 40) || null;
-  await setStatusOverride({ state: body.state as StatusState, label, minutes });
+
+  await endNowBlocks();
+  const start = new Date();
+  const end = new Date(start.getTime() + minutes * 60_000);
+  await addStatusBlocks("now", body.preset, label, [{ start, end }]);
   return NextResponse.json({ ok: true });
 }
 
+/** Back to automatic / scheduled status. */
 export async function DELETE() {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  await clearStatusOverride();
+  await endNowBlocks();
   return NextResponse.json({ ok: true });
 }

@@ -40,7 +40,7 @@ const SCENES: Record<StatusState, { bg: string; ring: string; chip: string }> = 
 };
 
 const SOURCE_TEXT: Record<LiveStatus["source"], string> = {
-  manual: "Set manually",
+  manual: "Set by me",
   "sleep-session": "From Fitbit sleep data",
   inferred: "Auto-detected",
   workout: "From Fitbit workout",
@@ -53,6 +53,16 @@ function clock(iso: string | null, timeZone: string): string | null {
   return new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(
     new Date(iso),
   );
+}
+
+function whenLabel(iso: string, timeZone: string): string {
+  const d = new Date(iso);
+  const day = (x: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(x);
+  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(d);
+  if (day(d) === day(new Date())) return `today ${time}`;
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(d);
+  return `${weekday} ${time}`;
 }
 
 function Scenery({ state }: { state: StatusState }) {
@@ -234,6 +244,13 @@ export function StatusHero({ initial, timezone }: StatusHeroProps) {
           {status.label}
         </h2>
         {status.detail && <p className="text-sm text-zinc-300 sm:text-base">{status.detail}</p>}
+
+        {status.next && (
+          <p className="text-sm text-zinc-400">
+            <span className="text-zinc-500">Up next:</span> {status.next.label}{" "}
+            <span className="text-zinc-500">· {whenLabel(status.next.startsAt, timezone)}</span>
+          </p>
+        )}
 
         <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
           <Clock className="h-3 w-3" />

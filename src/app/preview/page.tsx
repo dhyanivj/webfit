@@ -17,6 +17,7 @@ async function Gallery() {
           source: "default",
           updatedAt: now,
           stale: false,
+          next: null,
         };
         return <StatusHero key={state} initial={status} timezone="Asia/Kolkata" />;
       })}

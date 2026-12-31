@@ -1,9 +1,11 @@
 import {
+  getActiveStatusBlock,
   getHealthSnapshots,
+  getNextStatusBlock,
   getRecentPulses,
-  getStatusOverride,
   isDatabaseConfigured,
 } from "./db";
+import { PRESET_MAP, blockDisplayLabel } from "./presets";
 import { getDemoSnapshots } from "./demo-data";
 import { computeStatus, type LiveStatus } from "./status";
 import type { DailyHealthSnapshot, PublicHealthPayload } from "./types";
@@ -72,22 +74,37 @@ export async function getPublicHealthPayload(days = 30): Promise<PublicHealthPay
 export async function getLiveStatus(payload?: PublicHealthPayload): Promise<LiveStatus> {
   const data = payload ?? (await getPublicHealthPayload(3));
   let pulses: Awaited<ReturnType<typeof getRecentPulses>> = [];
-  let override: Awaited<ReturnType<typeof getStatusOverride>> = null;
+  let active: Awaited<ReturnType<typeof getActiveStatusBlock>> = null;
+  let nextBlock: Awaited<ReturnType<typeof getNextStatusBlock>> = null;
 
   if (isDatabaseConfigured()) {
     try {
-      [pulses, override] = await Promise.all([getRecentPulses(8), getStatusOverride()]);
+      [pulses, active, nextBlock] = await Promise.all([
+        getRecentPulses(8),
+        getActiveStatusBlock(),
+        getNextStatusBlock(48),
+      ]);
     } catch {
-      // Status falls back to sleep/time-of-day inference if the tables are unreachable.
+      // Falls back to sleep/time-of-day inference if the tables are unreachable.
     }
   }
 
+  const preset = active ? PRESET_MAP[active.preset] : null;
   return computeStatus({
     now: new Date(),
     timeZone: data.timezone,
     history: data.history,
     pulses,
-    override,
+    override:
+      active && preset
+        ? {
+            state: preset.state,
+            label: blockDisplayLabel(active),
+            expiresAt: active.endAt,
+            setAt: active.startAt,
+          }
+        : null,
     lastSyncedAt: data.isDemo ? null : data.lastSyncedAt,
+    next: nextBlock ? { label: blockDisplayLabel(nextBlock), startsAt: nextBlock.startAt } : null,
   });
 }
