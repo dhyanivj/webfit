@@ -64,7 +64,7 @@ function formatClockTime(iso: string | null | undefined, tz: string): string {
   }
 }
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 
 export function DashboardClient({ initialData, initialStatus }: DashboardClientProps) {
   const router = useRouter();
@@ -131,8 +131,8 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
     () =>
       today
         ? buildTimeline(history, timezone, today.date, new Date(initialData.now))
-            .slice()
-            .reverse()
+          .slice()
+          .reverse()
         : [],
     [history, timezone, today, initialData.now],
   );
@@ -168,9 +168,7 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
               {titlePrefix}
             </h1>
           </div>
-          <p className="mt-1 text-sm text-zinc-400">
-            Public daily telemetry synced automatically from Fitbit via Google Health API.
-          </p>
+
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
