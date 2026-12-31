@@ -8,6 +8,7 @@ import {
   upsertHealthSnapshots,
 } from "./db";
 import type { DailyHealthSnapshot, WorkoutSummary } from "./types";
+import { addDays, zonedToUtc } from "./tz";
 import { getOwnerTimezone, getTodayDateString } from "./utils";
 
 const GOOGLE_OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -394,6 +395,7 @@ function emptySnapshot(date: string): DailyHealthSnapshot {
     weightKg: null,
     bodyFatPercent: null,
     workouts: [],
+    hourlySteps: null,
     syncedAt: new Date().toISOString(),
   };
 }
@@ -434,6 +436,104 @@ async function firstWorking(
   }
   if (lastError) errors.push(lastError);
   return { type: types[0], points: [] };
+}
+
+
+/** Breadth-first search for a numeric leaf whose KEY matches `re` (never falls back to other fields). */
+function findByKey(obj: unknown, re: RegExp): [string, number] | null {
+  const queue: unknown[] = [obj];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (cur && typeof cur === "object" && !Array.isArray(cur)) {
+      for (const [k, v] of Object.entries(cur as Json)) {
+        const n = asNumber(v);
+        if (n != null && re.test(k)) return [k, n];
+        if (v && typeof v === "object") queue.push(v);
+      }
+    }
+  }
+  return null;
+}
+
+function caloriesOf(body: unknown): number | null {
+  const hit = findByKey(body, /kcal|kilocalor|calorie/i);
+  if (!hit) return null;
+  const [key, v] = hit;
+  const kcal = /milli/i.test(key) ? v / 1000 : v;
+  return kcal >= 0 && kcal < 10000 ? Math.round(kcal) : null;
+}
+
+function distanceOf(body: unknown): number | null {
+  const hit = findByKey(body, /distance/i);
+  if (!hit) return null;
+  const [key, v] = hit;
+  if (/milli/i.test(key)) return Math.round(v / 1000);
+  if (/kilo|km/i.test(key)) return Math.round(v * 1000);
+  if (/centi/i.test(key)) return Math.round(v / 100);
+  return Math.round(v);
+}
+
+function avgHeartRateOf(body: unknown): number | null {
+  const hit = findByKey(body, /(avg|average).*(heart|bpm)|heart.*(avg|average)/i);
+  return hit && hit[1] > 20 && hit[1] < 250 ? Math.round(hit[1]) : null;
+}
+
+/** Hour of day (in tz) for an item, only when it falls on `dateStr`. */
+function itemHour(item: Json, dateStr: string, tz: string): number | null {
+  const v = findValue(item, ["startTime", "civilStartTime", "sampleTime"]);
+  if (typeof v === "string") {
+    if (/^\d{4}-\d{2}-\d{2}T/.test(v)) {
+      if (!/(Z|[+-]\d{2}:?\d{2})$/.test(v)) return v.slice(0, 10) === dateStr ? Number(v.slice(11, 13)) : null;
+      const d = new Date(v);
+      if (toOwnerDate(v, tz) !== dateStr) return null;
+      return Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hour12: false }).format(d)) % 24;
+    }
+    return null;
+  }
+  if (v && typeof v === "object") {
+    const date = civilToString(v);
+    const t = (v as Json).time as Json | undefined;
+    if (date === dateStr && t) return asNumber(t.hours) ?? 0;
+  }
+  return null;
+}
+
+/** Steps for each local hour of `dateStr`, via hourly roll-up with a raw-points fallback. */
+async function fetchHourlySteps(
+  token: string,
+  dateStr: string,
+  tz: string,
+): Promise<{ hours: number[] | null; error: string | null }> {
+  const hours = Array<number>(24).fill(0);
+  const start = zonedToUtc(dateStr, "00:00", tz);
+  const end = zonedToUtc(addDays(dateStr, 1), "00:00", tz);
+
+  const r = await healthRequest(token, "/users/me/dataTypes/steps/dataPoints:rollUp", {
+    method: "POST",
+    body: { range: { startTime: start.toISOString(), endTime: end.toISOString() }, windowSize: "3600s" },
+  });
+  if (r.status === 200) {
+    const pts = ((r.json ?? {}) as { rollupDataPoints?: Json[] }).rollupDataPoints ?? [];
+    let any = false;
+    for (const p of pts) {
+      const h = itemHour(p, dateStr, tz);
+      const n = findNumber(sub(p, "steps"), ["countSum", "count"]);
+      if (h != null && n != null) {
+        hours[h] += Math.round(n);
+        any = true;
+      }
+    }
+    if (any || pts.length === 0) return { hours, error: null };
+  }
+
+  const raw = await listPoints(token, "steps", dateStr, dateStr);
+  if (raw.error) return { hours: null, error: `hourly steps: ${(r.status !== 200 ? `rollUp HTTP ${r.status}; ` : "") + raw.error}` };
+  for (const p of raw.points) {
+    const h = itemHour(p, dateStr, tz);
+    const n = findNumber(sub(p, "steps"), ["count", "countSum"]);
+    if (h != null && n != null) hours[h] += Math.round(n);
+  }
+  return { hours, error: null };
 }
 
 export async function syncGoogleHealthData(days = 7): Promise<{
@@ -575,11 +675,19 @@ export async function syncGoogleHealthData(days = 7): Promise<{
         type: rawType.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()),
         startTime: typeof start === "string" ? start : `${s.date}T00:00:00Z`,
         durationMinutes: duration,
-        calories: findNumber(findValue(body, ["calories", "caloriesBurned", "metricsSummary"]) ?? null, ["kcal", "calories", "caloriesKcal"]),
-        avgHeartRate: findNumber(findValue(body, ["averageHeartRate", "avgHeartRate"]) ?? null, ["beatsPerMinute"]),
-        distanceMeters: findNumber(findValue(body, ["distance", "distanceMeters"]) ?? null, ["meters", "distanceMeters"]),
+        calories: caloriesOf(body),
+        avgHeartRate: avgHeartRateOf(body),
+        distanceMeters: distanceOf(body),
       };
       s.workouts.push(workout);
+    }
+
+    for (const d of [endDate, shiftDateStr(endDate, -1)]) {
+      const snap = byDate.get(d);
+      if (!snap) continue;
+      const hs = await fetchHourlySteps(token, d, tz);
+      if (hs.hours) snap.hourlySteps = hs.hours;
+      else if (hs.error) warnings.push(hs.error);
     }
 
     const snapshots = Array.from(byDate.values());

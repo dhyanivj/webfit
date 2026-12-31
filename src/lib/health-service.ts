@@ -61,6 +61,7 @@ export async function getPublicHealthPayload(days = 30): Promise<PublicHealthPay
     ownerName,
     timezone,
     isDemo,
+    now: new Date().toISOString(),
     lastSyncedAt,
     today,
     history,

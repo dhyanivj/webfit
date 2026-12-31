@@ -12,7 +12,7 @@ import {
   Footprints,
   HeartPulse,
   Moon,
-  Scale,
+  Clock3,
   Settings2,
   Sparkles,
   Wind,
@@ -33,6 +33,7 @@ import {
 import type { PublicHealthPayload } from "@/lib/types";
 import type { LiveStatus } from "@/lib/status";
 import { StatusHero } from "./status-hero";
+import { KIND_COLOR, buildTimeline, hourLabel } from "@/lib/timeline";
 import { cn, formatDuration, formatRelativeTime } from "@/lib/utils";
 
 interface DashboardClientProps {
@@ -123,8 +124,18 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
           date: d.date,
         })),
       )
-      .slice(0, 6);
+      .slice(0, 20);
   }, [history]);
+
+  const timeline = useMemo(
+    () =>
+      today
+        ? buildTimeline(history, timezone, today.date, new Date(initialData.now))
+            .slice()
+            .reverse()
+        : [],
+    [history, timezone, today, initialData.now],
+  );
 
   const stepGoal = 10000;
   const todaySteps = today?.steps ?? 0;
@@ -570,8 +581,53 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
       </section>
 
       {/* Bottom Row: Workouts & Body */}
-      <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 lg:col-span-8">
+      <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-200">
+              <Clock3 className="h-4 w-4 text-indigo-400" />
+              Today, hour by hour
+            </span>
+            <span className="text-xs text-zinc-400">from Fitbit data</span>
+          </div>
+
+          {timeline.length === 0 ? (
+            <p className="py-6 text-center text-sm text-zinc-500">No data for today yet.</p>
+          ) : (
+            <div className="max-h-[22rem] divide-y divide-zinc-800/70 overflow-y-auto pr-1">
+              {timeline.map((r) => (
+                <div
+                  key={r.hour}
+                  className={cn(
+                    "flex items-center justify-between gap-2 py-2 text-sm",
+                    r.current && "rounded-lg bg-zinc-800/40 px-2",
+                  )}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ background: KIND_COLOR[r.kind] }}
+                    />
+                    <span className="w-12 shrink-0 font-mono text-xs text-zinc-500">
+                      {hourLabel(r.hour)}
+                    </span>
+                    <span className={cn("font-medium", r.kind === "nodata" ? "text-zinc-500" : "text-zinc-100")}>
+                      {r.label}
+                    </span>
+                    {r.current && (
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                        now
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono text-xs text-zinc-300">{r.detail ?? ""}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5">
           <div className="mb-3 flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-200">
               <Dumbbell className="h-4 w-4 text-amber-400" />
@@ -587,7 +643,7 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
               No workouts logged in the last 30 days.
             </p>
           ) : (
-            <div className="divide-y divide-zinc-800/70">
+            <div className="max-h-[22rem] divide-y divide-zinc-800/70 overflow-y-auto pr-1">
               {recentWorkouts.map((w) => (
                 <div
                   key={w.id}
@@ -595,17 +651,13 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
                 >
                   <div>
                     <span className="font-medium text-zinc-100">{w.type}</span>
-                    <span className="ml-2 text-xs text-zinc-500">
-                      {formatShortDate(w.date)}
-                    </span>
+                    <span className="ml-2 text-xs text-zinc-500">{formatShortDate(w.date)}</span>
                   </div>
                   <div className="flex items-center gap-4 font-mono text-xs text-zinc-300">
                     <span>{w.durationMinutes}m</span>
                     {w.calories != null && <span>{Math.round(w.calories)} kcal</span>}
                     {w.avgHeartRate != null && (
-                      <span className="text-rose-400">
-                        {Math.round(w.avgHeartRate)} bpm
-                      </span>
+                      <span className="text-rose-400">{Math.round(w.avgHeartRate)} bpm</span>
                     )}
                   </div>
                 </div>
@@ -613,35 +665,11 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
             </div>
           )}
         </div>
-
-        <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 lg:col-span-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-200">
-              <Scale className="h-4 w-4 text-sky-400" />
-              Body & Snapshot
-            </span>
-            <div className="mt-4 grid grid-cols-2 gap-4">
-              <div>
-                <span className="text-xs text-zinc-400">Weight</span>
-                <div className="mt-1 font-mono text-2xl font-semibold text-zinc-50">
-                  {today?.weightKg != null ? `${today.weightKg} kg` : "—"}
-                </div>
-              </div>
-              <div>
-                <span className="text-xs text-zinc-400">Body Fat</span>
-                <div className="mt-1 font-mono text-2xl font-semibold text-zinc-50">
-                  {today?.bodyFatPercent != null ? `${today.bodyFatPercent}%` : "—"}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <p className="mt-6 border-t border-zinc-800/80 pt-3 text-xs text-zinc-500">
-            Timezone: <span className="font-mono text-zinc-400">{timezone}</span> ·
-            Calendar sync module coming soon.
-          </p>
-        </div>
       </section>
+
+      <p className="mt-6 text-center text-xs text-zinc-600">
+        Timezone <span className="font-mono">{timezone}</span>
+      </p>
     </div>
   );
 }

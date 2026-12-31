@@ -95,6 +95,8 @@ export async function ensureSchema(): Promise<void> {
           steps INTEGER NOT NULL
         );
 
+        ALTER TABLE daily_health_snapshots ADD COLUMN IF NOT EXISTS hourly_steps JSONB;
+
         CREATE TABLE IF NOT EXISTS sync_logs (
           id SERIAL PRIMARY KEY,
           provider TEXT NOT NULL,
@@ -132,6 +134,7 @@ interface SnapshotRow {
   weight_kg: number | null;
   body_fat_percent: number | null;
   workouts: WorkoutSummary[] | null;
+  hourly_steps: number[] | null;
   synced_at: Date | string;
 }
 
@@ -168,6 +171,7 @@ function mapSnapshotRow(row: SnapshotRow): DailyHealthSnapshot {
     weightKg: row.weight_kg,
     bodyFatPercent: row.body_fat_percent,
     workouts: Array.isArray(row.workouts) ? row.workouts : [],
+    hourlySteps: Array.isArray(row.hourly_steps) ? row.hourly_steps : null,
     syncedAt: toIsoOrNull(row.synced_at) ?? new Date().toISOString(),
   };
 }
@@ -204,14 +208,14 @@ export async function upsertHealthSnapshots(
           sleep_rem_minutes, sleep_awake_minutes, sleep_start, sleep_end,
           steps, distance_meters, calories_total, calories_active, active_zone_minutes,
           resting_heart_rate, hrv_ms, spo2_percent, respiratory_rate,
-          weight_kg, body_fat_percent, workouts, synced_at
+          weight_kg, body_fat_percent, workouts, hourly_steps, synced_at
         )
         VALUES (
           $1, $2, $3, $4, $5,
           $6, $7, $8, $9,
           $10, $11, $12, $13, $14,
           $15, $16, $17, $18,
-          $19, $20, $21::jsonb, NOW()
+          $19, $20, $21::jsonb, $22::jsonb, NOW()
         )
         ON CONFLICT (date) DO UPDATE SET
           sleep_minutes = COALESCE(EXCLUDED.sleep_minutes, daily_health_snapshots.sleep_minutes),
@@ -237,6 +241,7 @@ export async function upsertHealthSnapshots(
             WHEN jsonb_array_length(EXCLUDED.workouts) > 0 THEN EXCLUDED.workouts
             ELSE daily_health_snapshots.workouts
           END,
+          hourly_steps = COALESCE(EXCLUDED.hourly_steps, daily_health_snapshots.hourly_steps),
           synced_at = NOW()
       `,
       [
@@ -261,6 +266,7 @@ export async function upsertHealthSnapshots(
         s.weightKg,
         s.bodyFatPercent,
         JSON.stringify(s.workouts),
+        s.hourlySteps ? JSON.stringify(s.hourlySteps) : null,
       ],
     );
   }

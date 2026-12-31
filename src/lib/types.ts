@@ -30,6 +30,8 @@ export interface DailyHealthSnapshot {
   weightKg: number | null;
   bodyFatPercent: number | null;
   workouts: WorkoutSummary[];
+  /** Steps per local hour (24 entries) when available. */
+  hourlySteps: number[] | null;
   syncedAt: string;
 }
 
@@ -37,6 +39,8 @@ export interface PublicHealthPayload {
   ownerName: string;
   timezone: string;
   isDemo: boolean;
+  /** Server time when this payload was built (ISO). */
+  now: string;
   lastSyncedAt: string | null;
   today: DailyHealthSnapshot | null;
   history: DailyHealthSnapshot[];

@@ -65,6 +65,9 @@ export function getDemoSnapshots(days = 30): DailyHealthSnapshot[] {
       weightKg: Number((72.4 - (days - i) * 0.02).toFixed(1)),
       bodyFatPercent: 16.4,
       workouts,
+      hourlySteps: Array.from({ length: 24 }, (_, h) =>
+        h < 7 || h >= 23 ? 0 : [4, 5, 6, 8, 12, 13, 17, 18].includes(h) ? 600 + ((h * 97 + seed * 31) % 700) : 80 + ((h * 53) % 260),
+      ),
       syncedAt: new Date(Date.now() - 8 * 60 * 1000).toISOString(),
     });
   }
