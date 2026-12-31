@@ -2,8 +2,6 @@
 
 A personal website that shows **what I'm doing right now and how my body is doing**, straight from my Fitbit watch: a pixel-art character that sleeps, wakes up, walks, works out, drinks coffee or types at a laptop, plus sleep, steps, heart rate, workouts and an hour-by-hour log of today. A private `/admin` panel lets me override the status with one tap ("In office", "With family", "Out of station"…) or schedule it for the next 7 days.
 
-Inspired by [dashboard.exercise.quest](https://dashboard.exercise.quest/) and [FlavioAdamo/openfit](https://github.com/FlavioAdamo/openfit).
-
 **Live:** https://webfit-dhyanivjs-projects.vercel.app
 
 ---
