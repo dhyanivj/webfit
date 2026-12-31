@@ -1,0 +1,16 @@
+name: Sync Fitbit Data
+
+on:
+  schedule:
+    # Sync every 20 minutes
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/sync
+        run: |
+          curl -fsSL -X POST "${{ secrets.WEBFIT_URL }}/api/sync?days=3" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
