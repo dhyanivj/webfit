@@ -19,6 +19,8 @@ export function getPool(): Pool | null {
     globalThis.__webfitPool = new Pool({
       connectionString: process.env.DATABASE_URL,
       max: 5,
+      connectionTimeoutMillis: 10_000,
+      idleTimeoutMillis: 10_000,
       ssl:
         process.env.DATABASE_URL.includes("localhost") ||
         process.env.DATABASE_URL.includes("127.0.0.1")

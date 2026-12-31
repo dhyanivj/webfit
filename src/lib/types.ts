@@ -39,6 +39,8 @@ export interface PublicHealthPayload {
   ownerName: string;
   timezone: string;
   isDemo: boolean;
+  /** Set when live data could not be loaded: stale = showing last known values, unavailable = nothing to show. */
+  notice: "stale-cache" | "unavailable" | null;
   /** Server time when this payload was built (ISO). */
   now: string;
   lastSyncedAt: string | null;

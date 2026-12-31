@@ -2,8 +2,8 @@ name: Sync Fitbit Data
 
 on:
   schedule:
-    # Sync every 10 minutes
-    - cron: "*/10 * * * *"
+    # Sync every 30 minutes (keeps the Neon free-plan database mostly asleep)
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 jobs:

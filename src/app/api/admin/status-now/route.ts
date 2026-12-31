@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clearServerCache } from "@/lib/health-service";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { addStatusBlocks, endNowBlocks } from "@/lib/db";
 import { PRESET_MAP } from "@/lib/presets";
@@ -23,6 +24,7 @@ export async function POST(request: Request) {
   const start = new Date();
   const end = new Date(start.getTime() + minutes * 60_000);
   await addStatusBlocks("now", body.preset, label, [{ start, end }]);
+  clearServerCache();
   return NextResponse.json({ ok: true });
 }
 
@@ -32,5 +34,6 @@ export async function DELETE() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   await endNowBlocks();
+  clearServerCache();
   return NextResponse.json({ ok: true });
 }

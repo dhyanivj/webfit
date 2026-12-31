@@ -6,6 +6,8 @@ import type { LiveStatus, StatusState } from "@/lib/status";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { PixelCharacter } from "./pixel-character";
 
+const POLL_MS = 10 * 60_000;
+
 const SCENES: Record<StatusState, { bg: string; ring: string; chip: string }> = {
   sleeping: {
     bg: "from-[#0b1026] via-[#141b3d] to-[#1d2552]",
@@ -178,7 +180,9 @@ export function StatusHero({ initial, timezone }: StatusHeroProps) {
 
   useEffect(() => {
     let alive = true;
+    let lastFetch = Date.now();
     const refresh = async () => {
+      lastFetch = Date.now();
       try {
         const res = await fetch("/api/status", { cache: "no-store" });
         if (res.ok && alive) setStatus((await res.json()) as LiveStatus);
@@ -186,12 +190,20 @@ export function StatusHero({ initial, timezone }: StatusHeroProps) {
         // keep showing the last known status
       }
     };
-    const poll = setInterval(refresh, 60_000);
-    const tick = setInterval(() => setTick((t) => t + 1), 30_000);
+    // Poll rarely and only while the tab is visible: every poll can wake the database.
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, POLL_MS);
+    const tick = setInterval(() => setTick((t) => t + 1), 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastFetch > POLL_MS) void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
       clearInterval(poll);
       clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 

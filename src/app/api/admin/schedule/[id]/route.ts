@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clearServerCache } from "@/lib/health-service";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { deleteStatusBlock } from "@/lib/db";
 
@@ -10,5 +11,6 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   const n = Number(id);
   if (!Number.isInteger(n)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
   await deleteStatusBlock(n);
+  clearServerCache();
   return NextResponse.json({ ok: true });
 }

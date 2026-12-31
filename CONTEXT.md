@@ -28,8 +28,8 @@ Production: https://webfit-dhyanivjs-projects.vercel.app (Vercel project `webfit
 ```
 Fitbit → Google Health API (health.googleapis.com/v4)
    ↑ OAuth refresh token (AES-256-GCM encrypted in oauth_tokens)
-POST /api/sync  ←  GitHub Action every 10 min (Bearer CRON_SECRET)
-                ←  triggerBackgroundSync() when payload is >10 min stale (after())
+POST /api/sync  ←  GitHub Action every 30 min (Bearer CRON_SECRET)
+                ←  triggerBackgroundSync() when payload is >40 min stale (after())
    → syncGoogleHealthData(days)  (src/lib/google-health.ts)
    → upsert daily_health_snapshots (+ activity_pulses row, sync_logs row)
 Public page / GET /api/health / GET /api/status
@@ -37,7 +37,7 @@ Public page / GET /api/health / GET /api/status
    → computeStatus() (src/lib/status.ts, pure)  +  status_blocks from /admin
 ```
 
-If `DATABASE_URL` is unset or the table is empty, `getPublicHealthPayload` returns **demo data** (`demo-data.ts`) with `isDemo: true` (UI shows a banner).
+Demo data (`demo-data.ts`, `isDemo: true`, banner shown) is used **only when `DATABASE_URL` is not set**. If the database errors, `getPublicHealthPayload` returns the **last cached data** with `notice: "stale-cache"`, or empty data with `notice: "unavailable"` (UI banner; `getLiveStatus` returns "Status unavailable"). **Never fall back to fake data on errors.**
 
 ## 4. File map (what to touch for what)
 
@@ -77,7 +77,7 @@ Precedence, first match wins:
 1. Active override (from `status_blocks`; the page maps preset → scene via `PRESET_MAP[preset].state`).
 2. Inside a Fitbit sleep session → `sleeping`; ≤90 min after it → `waking`.
 3. Workout in progress (or ended <10 min ago) → `workout`.
-4. ≥50 steps gained since the previous pulse, newest pulse <45 min old → `active`.
+4. ≥50 steps gained since the previous pulse, newest pulse <45 min old → `active` (pulses are 30 min apart, so this lags).
 5. Local hour ≥22 or <6 → `sleeping` (inferred; Fitbit only uploads sleep after waking).
 6. Else `resting`.
 
@@ -91,6 +91,14 @@ Scene states: `sleeping | waking | active | workout | resting | busy`. Many pres
 - Admin schedule input is wall-clock in the owner's tz; convert with `zonedToUtc(date, "HH:MM", tz)` (DST-safe, tested for Kolkata/New York/London). Never build dates with `new Date("YYYY-MM-DDTHH:MM")` for this.
 - If end time ≤ start time in the scheduler, the block ends the **next day** (overnight).
 - Snapshot dates are `YYYY-MM-DD` strings; sleep sessions are attributed to the **wake-up date**.
+
+## 7b. Database cost control (Neon free plan: 100 compute-hours/month, auto-suspend after 5 idle min)
+
+Every DB query can wake the database, so waking is treated as a cost:
+- Sync cadence is **30 min** (`.github/workflows/sync.yml`). Don't make it more frequent without discussing compute hours.
+- `health-service.ts` has a per-instance `cached()` helper (history 2 min, status inputs 30 s) that also provides last-known-data fallback. **After any write that should show immediately, call `clearServerCache()`** (done in the admin routes and `/api/sync`). It only expires entries; they stay as fallbacks.
+- Client polling: `status-hero.tsx` polls `/api/status` every 10 min and only when the tab is visible; `dashboard-client.tsx` refreshes every 15 min when visible. Public API responses carry `s-maxage=300`.
+- `pg` pool has `connectionTimeoutMillis: 10000` so a cold/blocked DB fails fast instead of hanging pages.
 
 ## 8. Google Health API notes (the riskiest part of the codebase)
 
@@ -140,10 +148,10 @@ pnpm exec tsc --noEmit && pnpm run lint && pnpm run build   # run all three befo
 ## 13. Conventions and gotchas
 
 - Keep `google-health.ts` parsing tolerant and keep warnings flowing to `sync_logs`; silent failures were the #1 historical bug.
-- `DashboardClient` is a client component receiving a server-built `PublicHealthPayload` (includes `now` so the timeline's "current hour" is hydration-safe). It calls `router.refresh()` every 5 min.
+- `DashboardClient` is a client component receiving a server-built `PublicHealthPayload` (includes `now` so the timeline's "current hour" is hydration-safe, and `notice` for error banners). It calls `router.refresh()` every 15 min while visible.
 - Hydration safety: don't use `Date.now()`/locale formatting differences in first render of client components; charts render after mount via `useSyncExternalStore` (`mounted`).
 - The ESLint config flags `setState` inside `useEffect` bodies (`react-hooks/set-state-in-effect`): do async fetch inside an IIFE and set state after `await`.
-- `triggerBackgroundSync` uses Next's `after()` and a per-instance 60 s guard; it is the safety net for unreliable GitHub schedules.
+- `triggerBackgroundSync` uses Next's `after()`, only acts when data is >40 min old and has a per-instance 5 min guard; it is the safety net for unreliable GitHub schedules.
 - Style: dark zinc UI, rounded-2xl cards with `border-zinc-800/90 bg-zinc-900/60`, small mono numbers. Keep new cards consistent.
 - Workouts list shows duration, distance (≥100 m), calories (if present), avg HR (if present).
 

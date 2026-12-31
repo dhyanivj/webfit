@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clearServerCache } from "@/lib/health-service";
 import {
   isAdminAuthenticated,
   isCronOrAdminAuthorized,
@@ -19,6 +20,7 @@ async function handleSync(request: Request) {
 
   try {
     const result = await syncGoogleHealthData(days);
+    clearServerCache();
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Sync failed";

@@ -18,7 +18,7 @@ A personal website that shows **what I'm doing right now and how my body is doin
 | **Today's metrics** | Sleep duration, score and stages, steps, distance, active minutes, calories, resting HR, HRV, SpO₂, respiratory rate. |
 | **Trends** | 7-day and 30-day charts for sleep stages, steps, and resting HR / HRV. |
 | **Workouts** | Recent sessions with duration, distance, calories and average heart rate. |
-| **Auto sync** | GitHub Action every 10 min **and** a self-healing background sync when someone visits stale data. |
+| **Auto sync** | GitHub Action every 30 min **and** a self-healing background sync when someone visits data older than 40 min. |
 | **Demo mode** | Until a database and Google account are connected, the site renders realistic sample data. |
 | **Public JSON API** | `/api/health` and `/api/status`. |
 
@@ -29,8 +29,8 @@ A personal website that shows **what I'm doing right now and how my body is doin
 ```mermaid
 flowchart LR
     W[Fitbit watch] --> G[Google Health API<br/>health.googleapis.com/v4]
-    GH[GitHub Action<br/>every 10 min] -->|POST /api/sync + Bearer| S
-    V[Visitor loads page] -.->|stale > 10 min| S
+    GH[GitHub Action<br/>every 30 min] -->|POST /api/sync + Bearer| S
+    V[Visitor loads page] -.->|stale > 40 min| S
     S[/api/sync<br/>Next.js route/] -->|OAuth refresh token| G
     S -->|upsert| DB[(Postgres / Neon)]
     DB --> P[Server components<br/>health-service.ts]
@@ -164,8 +164,8 @@ With no `DATABASE_URL` the site runs in **demo mode** with sample data.
 
 Three layers, so the data stays fresh:
 
-1. **GitHub Action** (`.github/workflows/sync.yml`) calls `POST /api/sync?days=3` every 10 minutes. Add repository secrets `WEBFIT_URL` (no trailing slash) and `CRON_SECRET`. GitHub schedules are best-effort and can start late on new repos.
-2. **Self-healing sync:** if a visitor (or the status poller) sees data older than 10 minutes, the server refreshes it in the background after responding (at most one attempt per minute per instance).
+1. **GitHub Action** (`.github/workflows/sync.yml`) calls `POST /api/sync?days=3` every 30 minutes. Add repository secrets `WEBFIT_URL` (no trailing slash) and `CRON_SECRET`. GitHub schedules are best-effort and can start late on new repos.
+2. **Self-healing sync:** if a visitor (or the status poller) sees data older than 40 minutes, the server refreshes it in the background after responding (at most one attempt per 5 minutes per instance).
 3. **Manual:** buttons on `/connect`, or `curl -X POST -H "Authorization: Bearer $CRON_SECRET" "$URL/api/sync?days=30"`.
 
 ---
@@ -185,7 +185,7 @@ Precedence when several things apply at once: **quick tap › scheduled block �
 1. An active manual/scheduled block (mapped to a character scene by its preset).
 2. Inside a recorded sleep session → **Sleeping**. Within 90 min after it → **Just woke up**.
 3. A workout in progress (or ended <10 min ago) → **Working out**.
-4. ≥ 50 steps gained since the previous sync (and data < 45 min old) → **On the move**.
+4. ≥ 50 steps gained since the previous sync (and data < 45 min old) → **On the move**. With a 30-minute sync this can lag by up to ~30 minutes.
 5. Between 22:00 and 06:00 with no movement → **Sleeping** ("Probably asleep"), because the watch uploads sleep only after you wake.
 6. Otherwise → **Awake & chilling**.
 
@@ -216,6 +216,16 @@ Precedence when several things apply at once: **quick tap › scheduled block �
 
 ---
 
+## Database limits (Neon free plan)
+
+Storage (1 GB) is no concern: the app stores a few MB at most. The limit that matters is **100 compute-hours per month**: Neon bills while the database is awake and suspends it after 5 idle minutes. To stay well under it:
+
+- sync runs every **30 minutes** (not more often);
+- the status hero polls every **10 minutes and only while the tab is visible**; the page auto-refresh is every 15 minutes (visible only);
+- the server keeps a short in-memory cache (2 min for history, 30 s for status inputs), and public API responses are edge-cached for 5 minutes.
+
+If the database can't be reached, the site shows the **last known data** with a notice, or a plain "temporarily unavailable" message. It never falls back to fake data (sample data is only used when no `DATABASE_URL` is configured at all).
+
 ## Privacy & security
 
 - The dashboard is **public by design**: it exposes your health metrics and current status. Don't connect it if you don't want that.
@@ -232,7 +242,7 @@ Precedence when several things apply at once: **quick tap › scheduled block �
 - **Sync suddenly fails after ~7 days:** Google expires refresh tokens after 7 days while an external OAuth app is in **Testing**. Re-click **Connect Google Health**, or publish the OAuth app to **In production** (unverified is fine for personal use) so tokens stop expiring.
 - **`redirect_uri_mismatch`:** the callback URL must exactly match one registered in Google Cloud (and `NEXT_PUBLIC_SITE_URL`, if set).
 - **`access_denied`:** your account isn't listed as a test user.
-- **"Synced Xm ago" is old:** GitHub schedules can lag; the self-healing sync fixes it on the next visit. Trigger manually with *Actions → Sync Fitbit Data → Run workflow*.
+- **"Synced Xm ago" is old:** the sync runs every 30 min, GitHub schedules can lag, and the self-healing sync only kicks in after 40 min on the next visit. Trigger manually with *Actions → Sync Fitbit Data → Run workflow*.
 - **Walking workouts have no calories:** Google doesn't report calories for those; distance and duration are shown instead.
 
 ---

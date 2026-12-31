@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clearServerCache } from "@/lib/health-service";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { addStatusBlocks, getStatusBlocks } from "@/lib/db";
 import { PRESET_MAP } from "@/lib/presets";
@@ -63,5 +64,6 @@ export async function POST(request: Request) {
   }
 
   const created = await addStatusBlocks("scheduled", body.preset, label, ranges);
+  clearServerCache();
   return NextResponse.json({ ok: true, created });
 }

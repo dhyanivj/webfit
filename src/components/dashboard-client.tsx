@@ -70,9 +70,11 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
   const router = useRouter();
   const [range, setRange] = useState<"7d" | "30d">("7d");
 
-  // Re-fetch the page data every 5 minutes so numbers and the "Synced" badge stay current.
+  // Re-fetch the page data every 15 minutes (only while visible) to keep numbers and the badge current.
   useEffect(() => {
-    const id = setInterval(() => router.refresh(), 5 * 60_000);
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 15 * 60_000);
     return () => clearInterval(id);
   }, [router]);
   const mounted = useSyncExternalStore(
@@ -81,7 +83,7 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
     () => false,
   );
 
-  const { today, history, stats, isDemo, lastSyncedAt, ownerName, timezone } =
+  const { today, history, stats, isDemo, notice, lastSyncedAt, ownerName, timezone } =
     initialData;
 
   const slicedHistory = useMemo(
@@ -200,6 +202,14 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
       </header>
 
       {/* Demo Banner */}
+      {notice && (
+        <div className="mb-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          {notice === "stale-cache"
+            ? "Live data is temporarily unavailable. Showing the last known values."
+            : "Data is temporarily unavailable. Please check back soon."}
+        </div>
+      )}
+
       {isDemo && (
         <div className="mb-6 flex flex-col gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
