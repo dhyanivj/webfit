@@ -655,6 +655,9 @@ export function DashboardClient({ initialData, initialStatus }: DashboardClientP
                   </div>
                   <div className="flex items-center gap-4 font-mono text-xs text-zinc-300">
                     <span>{w.durationMinutes}m</span>
+                    {w.distanceMeters != null && w.distanceMeters >= 100 && (
+                      <span>{(w.distanceMeters / 1000).toFixed(1)} km</span>
+                    )}
                     {w.calories != null && <span>{Math.round(w.calories)} kcal</span>}
                     {w.avgHeartRate != null && (
                       <span className="text-rose-400">{Math.round(w.avgHeartRate)} bpm</span>
