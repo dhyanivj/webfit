@@ -100,6 +100,29 @@ export default function ConnectPage() {
     }
   }
 
+  const [ovState, setOvState] = useState("busy");
+  const [ovLabel, setOvLabel] = useState("");
+  const [ovMinutes, setOvMinutes] = useState(120);
+
+  async function applyOverride() {
+    setError(null);
+    setSyncMsg(null);
+    const res = await fetch("/api/admin/status-override", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ state: ovState, label: ovLabel, minutes: ovMinutes }),
+    });
+    if (res.ok) setSyncMsg("Status override applied. It now shows on the public dashboard.");
+    else setError("Could not set the status override.");
+  }
+
+  async function clearOverride() {
+    setError(null);
+    const res = await fetch("/api/admin/status-override", { method: "DELETE" });
+    if (res.ok) setSyncMsg("Override cleared. Status is automatic again.");
+    else setError("Could not clear the override.");
+  }
+
   async function handleLogout() {
     await fetch("/api/admin/logout", { method: "POST" });
     await loadStatus();
@@ -224,6 +247,61 @@ export default function ConnectPage() {
             </div>
 
             {/* Recent Sync Logs */}
+            <div>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
+                Live status override
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={ovState}
+                  onChange={(e) => setOvState(e.target.value)}
+                  className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                >
+                  <option value="busy">Busy / working</option>
+                  <option value="sleeping">Sleeping</option>
+                  <option value="waking">Just woke up</option>
+                  <option value="active">On the move</option>
+                  <option value="workout">Working out</option>
+                  <option value="resting">Chilling</option>
+                </select>
+                <input
+                  value={ovLabel}
+                  onChange={(e) => setOvLabel(e.target.value)}
+                  placeholder="Custom text (optional)"
+                  maxLength={40}
+                  className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-indigo-500"
+                />
+                <select
+                  value={ovMinutes}
+                  onChange={(e) => setOvMinutes(Number(e.target.value))}
+                  className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                >
+                  <option value={30}>30 min</option>
+                  <option value={60}>1 hour</option>
+                  <option value={120}>2 hours</option>
+                  <option value={240}>4 hours</option>
+                  <option value={720}>12 hours</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={applyOverride}
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
+                >
+                  Set
+                </button>
+                <button
+                  type="button"
+                  onClick={clearOverride}
+                  className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-100 transition hover:bg-zinc-700"
+                >
+                  Back to auto
+                </button>
+              </div>
+              <p className="mt-1.5 text-xs text-zinc-500">
+                Overrides expire on their own, then the status goes back to automatic.
+              </p>
+            </div>
+
             <div>
               <h2 className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
                 Recent Sync Logs

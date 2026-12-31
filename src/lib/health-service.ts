@@ -1,5 +1,11 @@
-import { getHealthSnapshots, isDatabaseConfigured } from "./db";
+import {
+  getHealthSnapshots,
+  getRecentPulses,
+  getStatusOverride,
+  isDatabaseConfigured,
+} from "./db";
 import { getDemoSnapshots } from "./demo-data";
+import { computeStatus, type LiveStatus } from "./status";
 import type { DailyHealthSnapshot, PublicHealthPayload } from "./types";
 import { getOwnerTimezone, getTodayDateString } from "./utils";
 
@@ -61,4 +67,27 @@ export async function getPublicHealthPayload(days = 30): Promise<PublicHealthPay
       totalWorkouts30d,
     },
   };
+}
+
+export async function getLiveStatus(payload?: PublicHealthPayload): Promise<LiveStatus> {
+  const data = payload ?? (await getPublicHealthPayload(3));
+  let pulses: Awaited<ReturnType<typeof getRecentPulses>> = [];
+  let override: Awaited<ReturnType<typeof getStatusOverride>> = null;
+
+  if (isDatabaseConfigured()) {
+    try {
+      [pulses, override] = await Promise.all([getRecentPulses(8), getStatusOverride()]);
+    } catch {
+      // Status falls back to sleep/time-of-day inference if the tables are unreachable.
+    }
+  }
+
+  return computeStatus({
+    now: new Date(),
+    timeZone: data.timezone,
+    history: data.history,
+    pulses,
+    override,
+    lastSyncedAt: data.isDemo ? null : data.lastSyncedAt,
+  });
 }

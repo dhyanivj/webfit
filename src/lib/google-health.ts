@@ -1,6 +1,7 @@
 import { decryptSecret, encryptSecret } from "./crypto";
 import {
   getOAuthTokenRow,
+  recordActivityPulse,
   recordSyncLog,
   saveOAuthTokens,
   updateAccessToken,
@@ -593,6 +594,8 @@ export async function syncGoogleHealthData(days = 7): Promise<{
     }
 
     await upsertHealthSnapshots(snapshots);
+    const todaySteps = byDate.get(endDate)?.steps;
+    if (todaySteps != null) await recordActivityPulse(todaySteps);
     await recordSyncLog({
       provider: "google_health",
       status: warnings.length && !hasAnyData ? "error" : "success",

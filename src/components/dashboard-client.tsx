@@ -30,10 +30,13 @@ import {
   YAxis,
 } from "recharts";
 import type { PublicHealthPayload } from "@/lib/types";
+import type { LiveStatus } from "@/lib/status";
+import { StatusHero } from "./status-hero";
 import { cn, formatDuration, formatRelativeTime } from "@/lib/utils";
 
 interface DashboardClientProps {
   initialData: PublicHealthPayload;
+  initialStatus: LiveStatus;
 }
 
 function formatShortDate(dateStr: string): string {
@@ -61,7 +64,7 @@ function formatClockTime(iso: string | null | undefined, tz: string): string {
 
 const emptySubscribe = () => () => {};
 
-export function DashboardClient({ initialData }: DashboardClientProps) {
+export function DashboardClient({ initialData, initialStatus }: DashboardClientProps) {
   const [range, setRange] = useState<"7d" | "30d">("7d");
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -197,6 +200,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       )}
 
       {/* Today Hero Bento Grid */}
+      <StatusHero initial={initialStatus} timezone={timezone} />
+
       <section aria-label="Today's Metrics" className="grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* Sleep Hero Card */}
         <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 md:col-span-5">

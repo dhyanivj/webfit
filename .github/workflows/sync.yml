@@ -2,8 +2,8 @@ name: Sync Fitbit Data
 
 on:
   schedule:
-    # Sync every 20 minutes
-    - cron: "*/20 * * * *"
+    # Sync every 10 minutes
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 jobs:

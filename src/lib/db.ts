@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import type { DailyHealthSnapshot, SyncLogEntry, WorkoutSummary } from "./types";
+import type { ActivityPulse, StatusOverride, StatusState } from "./status";
 
 declare global {
   var __webfitPool: Pool | undefined;
@@ -67,6 +68,20 @@ export async function ensureSchema(): Promise<void> {
           workouts JSONB NOT NULL DEFAULT '[]'::jsonb,
           raw_metrics JSONB NOT NULL DEFAULT '{}'::jsonb,
           synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS status_override (
+          id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+          state TEXT NOT NULL,
+          label TEXT,
+          expires_at TIMESTAMPTZ NOT NULL,
+          set_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS activity_pulses (
+          id SERIAL PRIMARY KEY,
+          ts TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          steps INTEGER NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS sync_logs (
@@ -351,4 +366,74 @@ export async function getRecentSyncLogs(limit = 5): Promise<SyncLogEntry[]> {
     errorMessage: r.error_message,
     createdAt: r.created_at.toISOString(),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Live status: manual override + step "pulses" recorded on each sync
+// ---------------------------------------------------------------------------
+
+export async function getStatusOverride(): Promise<StatusOverride | null> {
+  const pool = getPool();
+  if (!pool) return null;
+  await ensureSchema();
+  const res = await pool.query<{
+    state: StatusState;
+    label: string | null;
+    expires_at: Date;
+    set_at: Date;
+  }>(`SELECT state, label, expires_at, set_at FROM status_override WHERE id = 1`);
+  const row = res.rows[0];
+  if (!row) return null;
+  return {
+    state: row.state,
+    label: row.label,
+    expiresAt: row.expires_at.toISOString(),
+    setAt: row.set_at.toISOString(),
+  };
+}
+
+export async function setStatusOverride(params: {
+  state: StatusState;
+  label: string | null;
+  minutes: number;
+}): Promise<void> {
+  const pool = getPool();
+  if (!pool) throw new Error("DATABASE_URL is not configured");
+  await ensureSchema();
+  await pool.query(
+    `INSERT INTO status_override (id, state, label, expires_at, set_at)
+     VALUES (1, $1, $2, NOW() + ($3::int * INTERVAL '1 minute'), NOW())
+     ON CONFLICT (id) DO UPDATE SET
+       state = EXCLUDED.state,
+       label = EXCLUDED.label,
+       expires_at = EXCLUDED.expires_at,
+       set_at = NOW()`,
+    [params.state, params.label, params.minutes],
+  );
+}
+
+export async function clearStatusOverride(): Promise<void> {
+  const pool = getPool();
+  if (!pool) return;
+  await ensureSchema();
+  await pool.query(`DELETE FROM status_override WHERE id = 1`);
+}
+
+export async function recordActivityPulse(steps: number): Promise<void> {
+  const pool = getPool();
+  if (!pool) return;
+  await ensureSchema();
+  await pool.query(`INSERT INTO activity_pulses (steps) VALUES ($1)`, [steps]);
+  await pool.query(`DELETE FROM activity_pulses WHERE ts < NOW() - INTERVAL '3 days'`);
+}
+
+export async function getRecentPulses(limit = 8): Promise<ActivityPulse[]> {
+  const pool = getPool();
+  if (!pool) return [];
+  await ensureSchema();
+  const res = await pool.query<{ ts: Date; steps: number }>(
+    `SELECT ts, steps FROM activity_pulses ORDER BY ts DESC LIMIT $1`,
+    [limit],
+  );
+  return res.rows.map((r) => ({ ts: r.ts.toISOString(), steps: r.steps }));
 }

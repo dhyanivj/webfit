@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { DashboardClient } from "@/components/dashboard-client";
-import { getPublicHealthPayload } from "@/lib/health-service";
+import { getLiveStatus, getPublicHealthPayload } from "@/lib/health-service";
 
 async function LiveDashboard() {
   await connection();
   const payload = await getPublicHealthPayload(30);
-  return <DashboardClient initialData={payload} />;
+  const status = await getLiveStatus(payload);
+  return <DashboardClient initialData={payload} initialStatus={status} />;
 }
 
 export default function HomePage() {
